@@ -1,0 +1,488 @@
+import geopandas as geopd
+import rasterio
+import pandas as pd
+import matplotlib.pyplot as plt
+import pandas as pd
+import numpy as np
+
+shp_path = r"/content/gadm41_IND_shp.zip"
+
+gdf = geopd.read_file(shp_path)
+gdf
+
+!pip install osmnx
+
+import osmnx as ox
+
+# Download Surat administrative boundary
+surat = ox.geocode_to_gdf("Surat, Gujarat, India")
+
+print(surat)
+
+surat.plot(figsize=(8,8))
+
+import osmnx as ox
+
+surat_city = ox.geocode_to_gdf(
+    "Surat Municipal Corporation, Gujarat, India"
+)
+
+surat_city.plot(figsize=(8,8))
+
+print(surat[['display_name']])
+
+print(surat_city.geometry.iloc[0])
+
+print(surat_city['display_name'].iloc[0])
+
+import ee
+ee.Authenticate()
+
+import ee
+
+ee.Initialize(project='astral-net-499917-m3')
+
+#ee.Authenticate()
+#ee.Initialize()
+
+# ----------------------------
+# Cloud Mask Function
+# ----------------------------
+def maskL8sr(image):
+
+    qa = image.select('QA_PIXEL')
+
+    cloud_shadow = 1 << 4
+    clouds = 1 << 3
+    cirrus = 1 << 2
+
+    mask = (
+        qa.bitwiseAnd(cloud_shadow).eq(0)
+        .And(qa.bitwiseAnd(clouds).eq(0))
+        .And(qa.bitwiseAnd(cirrus).eq(0))
+    )
+
+    return image.updateMask(mask)
+
+# ----------------------------
+# Load Landsat Images
+# ----------------------------
+
+collection = (
+    ee.ImageCollection("LANDSAT/LC08/C02/T1_L2")
+    .filterBounds(aoi)
+    .filterDate('2024-04-01', '2024-06-30')
+    .filter(ee.Filter.lt('CLOUD_COVER',20))
+    .map(maskL8sr)
+)
+
+image = collection.median().clip(aoi)
+
+aoi = ee.Geometry.Rectangle([
+    72.65,
+    21.05,
+    72.95,
+    21.35
+])
+
+aoi
+
+
+
+import geemap
+
+Map = geemap.Map()
+
+Map.centerObject(aoi, 10)
+
+Map.addLayer(aoi, {"color":"red"}, "Surat AOI")
+
+Map
+
+collection = (
+    ee.ImageCollection("LANDSAT/LC08/C02/T1_L2")
+    .filterBounds(aoi)
+    .filterDate('2024-04-01', '2024-06-30')
+    .filter(ee.Filter.lt('CLOUD_COVER',20))
+)
+
+print(collection.size().getInfo())
+
+ids = collection.aggregate_array("LANDSAT_PRODUCT_ID")
+
+print(ids.getInfo())
+
+image = collection.median().clip(aoi)
+
+vis_params = {
+    'bands':['SR_B4','SR_B3','SR_B2'],
+    'min':7000,
+    'max':20000
+}
+
+Map = geemap.Map()
+
+Map.centerObject(aoi,10)
+
+Map.addLayer(image,vis_params,'True Color')
+
+Map
+
+ndvi = image.normalizedDifference(
+    ['SR_B5','SR_B4']
+).rename('NDVI')
+
+ndvi_vis = {
+    'min':-1,
+    'max':1,
+    'palette':['blue','white','green']
+}
+
+Map = geemap.Map()
+
+Map.centerObject(aoi,10)
+
+Map.addLayer(ndvi,ndvi_vis,'NDVI')
+
+Map
+
+ndbi = image.normalizedDifference(
+    ['SR_B6','SR_B5']
+).rename('NDBI')
+
+ndbi_vis = {
+    'min':-1,
+    'max':1,
+    'palette':['green','white','brown']
+}
+
+Map = geemap.Map()
+
+Map.centerObject(aoi,10)
+
+Map.addLayer(ndbi,ndbi_vis,'NDBI')
+
+Map
+
+lst = image.select('ST_B10') \
+           .multiply(0.00341802) \
+           .add(149.0)
+
+lst_c = lst.subtract(273.15).rename('LST')
+
+stats = lst_c.reduceRegion(
+    reducer=ee.Reducer.minMax(),
+    geometry=aoi,
+    scale=30
+)
+
+print(stats.getInfo())
+
+lst_vis = {
+    'min':27.8,
+    'max':63.7,
+    'palette':[
+        'blue',
+        'cyan',
+        'green',
+        'yellow',
+        'orange',
+        'red'
+    ]
+}
+
+Map = geemap.Map()
+
+Map.centerObject(aoi,10)
+
+Map.addLayer(lst_c,lst_vis,'LST')
+
+Map
+
+mean_lst = lst_c.reduceRegion(
+    reducer=ee.Reducer.mean(),
+    geometry=aoi,
+    scale=30
+)
+
+print(mean_lst.getInfo())
+
+lst_c
+
+lst_c = (
+    image.select('ST_B10')
+         .multiply(0.00341802)
+         .add(149.0)
+         .subtract(273.15)
+         .rename('LST')
+)
+
+print(lst_c.bandNames().getInfo())
+
+stats = lst_c.reduceRegion(
+    reducer=ee.Reducer.minMax(),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+print(stats.getInfo())
+
+stats = lst_c.reduceRegion(
+    reducer=ee.Reducer.minMax(),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+print(stats.getInfo())
+
+mean_stats = lst_c.reduceRegion(
+    reducer=ee.Reducer.mean(),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+print(mean_stats.getInfo())
+
+ndvi = image.normalizedDifference(
+    ['SR_B5','SR_B4']
+).rename('NDVI')
+
+ndvi_vis = {
+    'min':-1,
+    'max':1,
+    'palette':['blue','white','green']
+}
+
+Map = geemap.Map()
+Map.centerObject(aoi,10)
+
+Map.addLayer(ndvi,ndvi_vis,'NDVI')
+Map
+
+ndbi = image.normalizedDifference(
+    ['SR_B6','SR_B5']
+).rename('NDBI')
+
+ndbi_vis = {
+    'min':-1,
+    'max':1,
+    'palette':['green','white','brown']
+}
+
+Map = geemap.Map()
+Map.centerObject(aoi,10)
+
+Map.addLayer(ndbi,ndbi_vis,'NDBI')
+Map
+
+mean_dict = lst_c.reduceRegion(
+    reducer=ee.Reducer.mean(),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+mean_lst = ee.Number(mean_dict.get('LST'))
+
+uhi = lst_c.subtract(mean_lst).rename('UHI')
+
+percentiles = uhi.reduceRegion(
+    reducer=ee.Reducer.percentile([20,40,60,80]),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+print(percentiles.getInfo())
+
+p20 = ee.Number(percentiles.get('UHI_p20'))
+p40 = ee.Number(percentiles.get('UHI_p40'))
+p60 = ee.Number(percentiles.get('UHI_p60'))
+p80 = ee.Number(percentiles.get('UHI_p80'))
+
+uhi_class = (
+    ee.Image(1)
+      .where(uhi.gte(p20),2)
+      .where(uhi.gte(p40),3)
+      .where(uhi.gte(p60),4)
+      .where(uhi.gte(p80),5)
+      .rename('UHI_Class')
+)
+
+combined = (
+    lst_c
+    .addBands(ndvi)
+    .addBands(ndbi)
+)
+
+sample = combined.sample(
+    region=aoi,
+    scale=30,
+    numPixels=5000,
+    seed=42,
+    geometries=False
+)
+
+import pandas as pd
+
+df = geemap.ee_to_df(sample)
+
+df.head()
+
+from scipy.stats import pearsonr
+
+corr_ndvi, p_ndvi = pearsonr(
+    df['NDVI'],
+    df['LST']
+)
+
+print(corr_ndvi)
+
+corr_ndbi, p_ndbi = pearsonr(
+    df['NDBI'],
+    df['LST']
+)
+
+print(corr_ndbi)
+
+import matplotlib.pyplot as plt
+
+plt.figure(figsize=(8,5))
+
+plt.scatter(
+    df['NDVI'],
+    df['LST'],
+    s=5,
+    alpha=0.4
+)
+
+plt.xlabel("NDVI")
+plt.ylabel("LST (°C)")
+plt.title("NDVI vs LST")
+plt.grid()
+plt.show()
+
+plt.figure(figsize=(8,5))
+
+plt.scatter(
+    df['NDBI'],
+    df['LST'],
+    s=5,
+    alpha=0.4
+)
+
+plt.xlabel("NDBI")
+plt.ylabel("LST (°C)")
+plt.title("NDBI vs LST")
+plt.grid()
+plt.show()
+
+from scipy.stats import pearsonr
+
+r, p = pearsonr(df['NDVI'], df['LST'])
+
+print("Correlation =", r)
+print("p-value =", p)
+
+# LST Statistics
+
+lst_stats = lst_c.reduceRegion(
+    reducer=ee.Reducer.min() \
+        .combine(ee.Reducer.max(), sharedInputs=True) \
+        .combine(ee.Reducer.mean(), sharedInputs=True) \
+        .combine(ee.Reducer.stdDev(), sharedInputs=True),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+print("LST Statistics")
+print(lst_stats.getInfo())
+
+# NDVI Statistics
+
+ndvi_stats = ndvi.reduceRegion(
+    reducer=ee.Reducer.min() \
+        .combine(ee.Reducer.max(), sharedInputs=True) \
+        .combine(ee.Reducer.mean(), sharedInputs=True),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+print("NDVI Statistics")
+print(ndvi_stats.getInfo())
+
+# NDBI Statistics
+
+ndbi_stats = ndbi.reduceRegion(
+    reducer=ee.Reducer.min() \
+        .combine(ee.Reducer.max(), sharedInputs=True) \
+        .combine(ee.Reducer.mean(), sharedInputs=True),
+    geometry=aoi,
+    scale=30,
+    maxPixels=1e13
+)
+
+print("NDBI Statistics")
+print(ndbi_stats.getInfo())
+
+lst = lst_stats.getInfo()
+ndvi_s = ndvi_stats.getInfo()
+ndbi_s = ndbi_stats.getInfo()
+
+print("\nSummary Statistics\n")
+
+print(f"Minimum LST : {lst['LST_min']:.2f}")
+print(f"Maximum LST : {lst['LST_max']:.2f}")
+print(f"Mean LST    : {lst['LST_mean']:.2f}")
+print(f"Std Dev LST : {lst['LST_stdDev']:.2f}")
+
+print()
+
+print(f"Minimum NDVI : {ndvi_s['NDVI_min']:.3f}")
+print(f"Maximum NDVI : {ndvi_s['NDVI_max']:.3f}")
+print(f"Mean NDVI    : {ndvi_s['NDVI_mean']:.3f}")
+
+print()
+
+print(f"Minimum NDBI : {ndbi_s['NDBI_min']:.3f}")
+print(f"Maximum NDBI : {ndbi_s['NDBI_max']:.3f}")
+print(f"Mean NDBI    : {ndbi_s['NDBI_mean']:.3f}")
+
+# Classify LST into five heat zones
+
+uhi_classes = (
+    ee.Image(0)
+    .where(lst_c.lt(30), 1)                                    # Very Low
+    .where(lst_c.gte(30).And(lst_c.lt(35)), 2)                 # Low
+    .where(lst_c.gte(35).And(lst_c.lt(40)), 3)                 # Moderate
+    .where(lst_c.gte(40).And(lst_c.lt(45)), 4)                 # High
+    .where(lst_c.gte(45), 5)                                  # Very High
+)
+
+Map.addLayer(
+    uhi_classes,
+    {
+        'min':1,
+        'max':5,
+        'palette':['blue','cyan','green','yellow','red']
+    },
+    'UHI Classes'
+)
+
+pixelArea = ee.Image.pixelArea().divide(1e6)   # km²
+
+for cls in range(1,6):
+
+    area = pixelArea.updateMask(uhi_classes.eq(cls)).reduceRegion(
+        reducer=ee.Reducer.sum(),
+        geometry=aoi,
+        scale=30,
+        maxPixels=1e13
+    )
+
+    print(f"Class {cls} Area (km²):", area.getInfo())
